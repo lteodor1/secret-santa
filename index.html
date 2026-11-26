@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Santa</title>
+<style>
+  :root { --red:#b3261e; --green:#1f6f43; --bg:#fbf7f2; --ink:#222; --muted:#666; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { color: var(--red); margin: 0 0 4px; font-size: 2rem; }
+  p.sub { color: var(--muted); margin: 0 0 24px; }
+  textarea { width:100%; min-height: 220px; font: inherit; font-size: 1rem; padding: 12px; border:1px solid #ccc; border-radius: 10px; }
+  button { font: inherit; font-size: 1rem; border: 0; border-radius: 10px; padding: 12px 18px; cursor: pointer; background: var(--green); color: #fff; }
+  button.secondary { background: #e8e1d8; color: var(--ink); padding: 8px 12px; font-size: .9rem; }
+  .row { display:flex; gap: 10px; align-items:center; margin-top: 12px; flex-wrap: wrap; }
+  .err { color: var(--red); margin-top: 10px; }
+  .warn { background:#fff3cd; border:1px solid #e6cf7a; padding:10px 12px; border-radius:10px; margin: 16px 0; font-size:.95rem; }
+  ul.links { list-style:none; padding:0; margin: 20px 0 0; }
+  ul.links li { background:#fff; border:1px solid #e3dbd0; border-radius:12px; padding:12px 14px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  ul.links li.sent { opacity:.55; }
+  .name { font-weight:600; }
+  .reveal { text-align:center; padding-top: 40px; }
+  .gift { font-size: 4rem; }
+  .card { background:#fff; border:1px solid #e3dbd0; border-radius:16px; padding: 28px 20px; margin-top: 20px; }
+  .target { font-size: 2.4rem; font-weight: 700; color: var(--red); margin: 14px 0; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- Organizer view -->
+<section id="organizer" class="hidden">
+  <h1>🎅 Secret Santa</h1>
+  <p class="sub">Type everyone's name (one per line), draw, and send each person their own link.
+    You won't see who got whom — so you can join in too.</p>
+
+  <div id="fileWarn" class="warn hidden">
+    This page is opened from your own computer (<code>file://</code>), so the links will only work on this PC.
+    Host the page online (e.g. GitHub Pages) before sending links to others.
+  </div>
+
+  <textarea id="names" placeholder="Anna&#10;Bjorn&#10;Clara&#10;..."></textarea>
+  <div class="row">
+    <button id="draw">Draw names</button>
+    <span id="count" class="sub" style="margin:0"></span>
+  </div>
+  <div id="error" class="err"></div>
+
+  <div id="result" class="hidden">
+    <h2>Links to send</h2>
+    <p class="sub">"Copy message" copies a ready-to-send text with the link. Send each one only to that person.
+      Drawing again gives everyone new pairs, so old links stop being the right ones.</p>
+    <ul id="links" class="links"></ul>
+  </div>
+</section>
+
+<!-- Participant view -->
+<section id="participant" class="hidden reveal">
+  <div class="gift">🎁</div>
+  <h1 id="hello"></h1>
+  <div class="card">
+    <div id="before">
+      <p>Make sure nobody is looking at your screen…</p>
+      <button id="show">Show who I give a gift to</button>
+    </div>
+    <div id="after" class="hidden">
+      <p>You are the Secret Santa for</p>
+      <div id="target" class="target"></div>
+      <p class="sub">Keep it secret! 🤫</p>
+    </div>
+  </div>
+</section>
+
+<section id="broken" class="hidden reveal">
+  <h1>Hmm, this link looks broken</h1>
+  <p>Ask the organizer to send it again.</p>
+</section>
+
+</main>
+<script>
+// Link payload: {g: giver, r: recipient}, XORed with a random salt and base64url-encoded,
+// so the recipient's name is not readable at a glance in the URL (not real encryption).
+function encode(obj) {
+  const data = new TextEncoder().encode(JSON.stringify(obj));
+  const salt = crypto.getRandomValues(new Uint8Array(6));
+  const out = new Uint8Array(salt.length + data.length);
+  out.set(salt);
+  data.forEach((b, i) => out[salt.length + i] = b ^ salt[i % salt.length] ^ (i * 31 & 255));
+  let s = ''; out.forEach(b => s += String.fromCharCode(b));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function decode(str) {
+  const s = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = Uint8Array.from(s, c => c.charCodeAt(0));
+  const salt = bytes.slice(0, 6), data = bytes.slice(6);
+  const plain = data.map((b, i) => b ^ salt[i % salt.length] ^ (i * 31 & 255));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+function randInt(n) { // unbiased random integer in [0, n)
+  const max = Math.floor(0xFFFFFFFF / n) * n;
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= max);
+  return buf[0] % n;
+}
+
+// Sattolo's algorithm: a random single cycle. Nobody draws themselves, everyone gives
+// exactly one gift and gets exactly one, and there are no closed little pairs (A↔B).
+function drawCycle(names) {
+  const a = names.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randInt(i);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  // a is now a random ordering; each person gives to the next one in the circle
+  const pairs = {};
+  a.forEach((g, i) => pairs[g] = a[(i + 1) % a.length]);
+  return pairs;
+}
+
+const $ = id => document.getElementById(id);
+const hash = location.hash.slice(1);
+window.addEventListener('hashchange', () => location.reload());
+
+if (hash) {
+  try {
+    const { g, r } = decode(hash);
+    if (!g || !r) throw 0;
+    $('participant').classList.remove('hidden');
+    $('hello').textContent = 'Hi ' + g + '!';
+    $('target').textContent = r;
+    document.title = 'Secret Santa for ' + g;
+    $('show').onclick = () => { $('before').classList.add('hidden'); $('after').classList.remove('hidden'); };
+  } catch (e) {
+    $('broken').classList.remove('hidden');
+  }
+} else {
+  $('organizer').classList.remove('hidden');
+  if (location.protocol === 'file:') $('fileWarn').classList.remove('hidden');
+  const base = location.origin + location.pathname;
+
+  const getNames = () => $('names').value.split('\n').map(s => s.trim()).filter(Boolean);
+  const updateCount = () => { const n = getNames().length; $('count').textContent = n ? n + ' people' : ''; };
+  $('names').addEventListener('input', updateCount);
+
+  $('draw').onclick = () => {
+    const names = getNames();
+    $('error').textContent = '';
+    const lower = names.map(n => n.toLowerCase());
+    if (names.length < 3) { $('error').textContent = 'Add at least 3 names.'; return; }
+    if (new Set(lower).size !== names.length) { $('error').textContent = 'Two people have the same name — make them different (e.g. "Anna L").'; return; }
+    if ($('links').children.length && !confirm('Draw again? Links you already sent will no longer match the new draw.')) return;
+
+    const pairs = drawCycle(names);
+    const ul = $('links'); ul.innerHTML = '';
+    names.forEach(g => {
+      const url = base + '#' + encode({ g, r: pairs[g] });
+      const msg = `Hi ${g}! 🎅 Here is your Secret Santa link. Open it when nobody is looking: ${url}`;
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="name"></span><span class="row" style="margin:0"></span>';
+      li.querySelector('.name').textContent = g;
+      const btns = li.querySelector('.row');
+      const copy = (text, btn, label) => {
+        navigator.clipboard.writeText(text).then(() => {
+          li.classList.add('sent'); btn.textContent = 'Copied ✓';
+          setTimeout(() => btn.textContent = label, 1500);
+        }, () => prompt('Copy this:', text));
+      };
+      const b1 = document.createElement('button'); b1.className = 'secondary'; b1.textContent = 'Copy message';
+      b1.onclick = () => copy(msg, b1, 'Copy message');
+      const b2 = document.createElement('button'); b2.className = 'secondary'; b2.textContent = 'Copy link';
+      b2.onclick = () => copy(url, b2, 'Copy link');
+      btns.append(b1, b2);
+      ul.appendChild(li);
+    });
+    $('result').classList.remove('hidden');
+  };
+}
+</script>
+</body>
+</html>
