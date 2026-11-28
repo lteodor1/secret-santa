@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="sv">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,25 +34,25 @@
 <!-- Organizer view -->
 <section id="organizer" class="hidden">
   <h1>🎅 Secret Santa</h1>
-  <p class="sub">Type everyone's name (one per line), draw, and send each person their own link.
-    You won't see who got whom — so you can join in too.</p>
+  <p class="sub">Skriv allas namn (ett per rad), dra lott och skicka varje person sin egen länk.
+    Du ser inte vem som fick vem — så du kan vara med själv.</p>
 
   <div id="fileWarn" class="warn hidden">
-    This page is opened from your own computer (<code>file://</code>), so the links will only work on this PC.
-    Host the page online (e.g. GitHub Pages) before sending links to others.
+    Sidan är öppnad från din egen dator (<code>file://</code>), så länkarna fungerar bara på den här datorn.
+    Lägg upp sidan på nätet (t.ex. GitHub Pages) innan du skickar länkar till andra.
   </div>
 
   <textarea id="names" placeholder="Anna&#10;Bjorn&#10;Clara&#10;..."></textarea>
   <div class="row">
-    <button id="draw">Draw names</button>
+    <button id="draw">Dra lott</button>
     <span id="count" class="sub" style="margin:0"></span>
   </div>
   <div id="error" class="err"></div>
 
   <div id="result" class="hidden">
-    <h2>Links to send</h2>
-    <p class="sub">"Copy message" copies a ready-to-send text with the link. Send each one only to that person.
-      Drawing again gives everyone new pairs, so old links stop being the right ones.</p>
+    <h2>Länkar att skicka</h2>
+    <p class="sub">"Kopiera meddelande" kopierar en färdig text med länken. Skicka varje länk bara till den personen.
+      Drar du igen får alla nya par, och de gamla länkarna gäller inte längre.</p>
     <ul id="links" class="links"></ul>
   </div>
 </section>
@@ -63,20 +63,20 @@
   <h1 id="hello"></h1>
   <div class="card">
     <div id="before">
-      <p>Make sure nobody is looking at your screen…</p>
-      <button id="show">Show who I give a gift to</button>
+      <p>Se till att ingen tittar på din skärm…</p>
+      <button id="show">Visa vem jag ska ge en present till</button>
     </div>
     <div id="after" class="hidden">
-      <p>You are the Secret Santa for</p>
+      <p>Du är Secret Santa åt</p>
       <div id="target" class="target"></div>
-      <p class="sub">Keep it secret! 🤫</p>
+      <p class="sub">Håll det hemligt! 🤫</p>
     </div>
   </div>
 </section>
 
 <section id="broken" class="hidden reveal">
-  <h1>Hmm, this link looks broken</h1>
-  <p>Ask the organizer to send it again.</p>
+  <h1>Hmm, den här länken verkar trasig</h1>
+  <p>Be den som ordnar att skicka den igen.</p>
 </section>
 
 </main>
@@ -130,9 +130,9 @@ if (hash) {
     const { g, r } = decode(hash);
     if (!g || !r) throw 0;
     $('participant').classList.remove('hidden');
-    $('hello').textContent = 'Hi ' + g + '!';
+    $('hello').textContent = 'Hej ' + g + '!';
     $('target').textContent = r;
-    document.title = 'Secret Santa for ' + g;
+    document.title = 'Secret Santa – ' + g;
     $('show').onclick = () => { $('before').classList.add('hidden'); $('after').classList.remove('hidden'); };
   } catch (e) {
     $('broken').classList.remove('hidden');
@@ -143,36 +143,36 @@ if (hash) {
   const base = location.origin + location.pathname;
 
   const getNames = () => $('names').value.split('\n').map(s => s.trim()).filter(Boolean);
-  const updateCount = () => { const n = getNames().length; $('count').textContent = n ? n + ' people' : ''; };
+  const updateCount = () => { const n = getNames().length; $('count').textContent = n ? n + ' personer' : ''; };
   $('names').addEventListener('input', updateCount);
 
   $('draw').onclick = () => {
     const names = getNames();
     $('error').textContent = '';
     const lower = names.map(n => n.toLowerCase());
-    if (names.length < 3) { $('error').textContent = 'Add at least 3 names.'; return; }
-    if (new Set(lower).size !== names.length) { $('error').textContent = 'Two people have the same name — make them different (e.g. "Anna L").'; return; }
-    if ($('links').children.length && !confirm('Draw again? Links you already sent will no longer match the new draw.')) return;
+    if (names.length < 3) { $('error').textContent = 'Lägg till minst 3 namn.'; return; }
+    if (new Set(lower).size !== names.length) { $('error').textContent = 'Två personer har samma namn — gör dem olika (t.ex. "Anna L").'; return; }
+    if ($('links').children.length && !confirm('Dra igen? Länkar du redan skickat stämmer inte med den nya dragningen.')) return;
 
     const pairs = drawCycle(names);
     const ul = $('links'); ul.innerHTML = '';
     names.forEach(g => {
       const url = base + '#' + encode({ g, r: pairs[g] });
-      const msg = `Hi ${g}! 🎅 Here is your Secret Santa link. Open it when nobody is looking: ${url}`;
+      const msg = `Hej ${g}! 🎅 Här är din Secret Santa-länk. Öppna den när ingen tittar: ${url}`;
       const li = document.createElement('li');
       li.innerHTML = '<span class="name"></span><span class="row" style="margin:0"></span>';
       li.querySelector('.name').textContent = g;
       const btns = li.querySelector('.row');
       const copy = (text, btn, label) => {
         navigator.clipboard.writeText(text).then(() => {
-          li.classList.add('sent'); btn.textContent = 'Copied ✓';
+          li.classList.add('sent'); btn.textContent = 'Kopierat ✓';
           setTimeout(() => btn.textContent = label, 1500);
-        }, () => prompt('Copy this:', text));
+        }, () => prompt('Kopiera detta:', text));
       };
-      const b1 = document.createElement('button'); b1.className = 'secondary'; b1.textContent = 'Copy message';
-      b1.onclick = () => copy(msg, b1, 'Copy message');
-      const b2 = document.createElement('button'); b2.className = 'secondary'; b2.textContent = 'Copy link';
-      b2.onclick = () => copy(url, b2, 'Copy link');
+      const b1 = document.createElement('button'); b1.className = 'secondary'; b1.textContent = 'Kopiera meddelande';
+      b1.onclick = () => copy(msg, b1, 'Kopiera meddelande');
+      const b2 = document.createElement('button'); b2.className = 'secondary'; b2.textContent = 'Kopiera länk';
+      b2.onclick = () => copy(url, b2, 'Kopiera länk');
       btns.append(b1, b2);
       ul.appendChild(li);
     });
